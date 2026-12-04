@@ -54,7 +54,7 @@ namespace SonicLift
             Text = "SonicLift — Volume Booster & Equalizer";
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Back;
-            ForeColor = Text;
+            ForeColor = TextColor;
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
             MinimumSize = new Size(900, 620);
             ClientSize = new Size(1100, 680);
