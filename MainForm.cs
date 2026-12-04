@@ -48,6 +48,7 @@ namespace SonicLift
         private float _initialVolume = 0.75f;
         private bool _settingDevice;
         private bool _dragSeeking;
+        private bool _initialDefaultsCaptured;
 
         public MainForm()
         {
@@ -61,9 +62,11 @@ namespace SonicLift
             AutoScaleMode = AutoScaleMode.Dpi;
             KeyPreview = true;
 
+            Program.Trace("MainForm: building controls");
             BuildUi();
-            LoadAudioDevices();
-            CaptureInitialDefaults();
+            Program.Trace("MainForm: controls built; audio enumeration deferred until Refresh is clicked");
+            _deviceInfo.Text = "Press Refresh to find available Windows output devices.";
+            _status.Text = "Ready  •  Press Refresh to find an output device, or open an audio file.";
 
             _timer.Interval = 200;
             _timer.Tick += Timer_Tick;
@@ -564,6 +567,10 @@ namespace SonicLift
             {
                 _settingDevice = false;
             }
+
+            if (_devices.Count > 0 && !_initialDefaultsCaptured)
+                CaptureInitialDefaults();
+
             UpdateDeviceInfo();
         }
 
@@ -584,15 +591,17 @@ namespace SonicLift
             try
             {
                 var device = SelectedDevice();
-                if (device != null)
-                {
-                    _initialVolume = device.AudioEndpointVolume.MasterVolumeLevelScalar;
-                    _systemVolumeSlider.Value = (int)Math.Round(_initialVolume * 100f);
-                }
+                if (device == null) return;
+
+                _initialVolume = device.AudioEndpointVolume.MasterVolumeLevelScalar;
+                _systemVolumeSlider.Value = (int)Math.Round(_initialVolume * 100f);
+                _initialDefaultsCaptured = true;
             }
             catch
             {
+                // Keep the app open even when Windows denies endpoint-volume access.
                 _initialVolume = 0.75f;
+                _initialDefaultsCaptured = true;
             }
             UpdateSystemVolumeLabel();
         }
