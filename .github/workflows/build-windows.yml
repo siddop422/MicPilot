@@ -63,6 +63,7 @@ jobs:
           $mainForm = $mainForm.Replace("private AudioFileReader _playerReader;", "private WaveFileReader _playerReader;")
           $mainForm = $mainForm.Replace("new AudioFileReader(_testFilePath)", "new WaveFileReader(_testFilePath)")
           if ($mainForm.Contains("AudioFileReader")) { throw "AudioFileReader reference remains in source." }
+          $mainForm = $mainForm.Replace("StopTestRecording();", "StopTestRecording(true);")
           [IO.File]::WriteAllText($mainFormPath, $mainForm, [Text.UTF8Encoding]::new($false))
 
           $packages = @'
