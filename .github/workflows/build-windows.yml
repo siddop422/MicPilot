@@ -1,0 +1,106 @@
+name: Build MicPilot for Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Set up NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Reassemble and verify source archive
+        shell: pwsh
+        run: |
+          $parts = Get-ChildItem "source-archive" -Filter "part-*.txt" | Sort-Object Name
+          if ($parts.Count -ne 5) {
+            throw "Expected 5 source archive chunks, found $($parts.Count)."
+          }
+
+          $base64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ""
+          if ($base64.Length -ne 28084 -or ($base64.Length % 4) -ne 0) {
+            throw "Source archive chunk length is invalid: $($base64.Length)."
+          }
+
+          [IO.File]::WriteAllBytes("MicPilot-Source.zip", [Convert]::FromBase64String($base64))
+          Expand-Archive -LiteralPath "MicPilot-Source.zip" -DestinationPath "MicPilotSource" -Force
+
+          if (!(Test-Path "MicPilotSource\MicPilot.sln")) {
+            throw "MicPilot.sln was not found after extracting the source archive."
+          }
+
+      - name: Restore NuGet packages
+        run: nuget restore MicPilotSource/MicPilot.sln
+
+      - name: Build Release x64
+        run: msbuild MicPilotSource/MicPilot.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
+
+      - name: Verify and package Windows application
+        shell: pwsh
+        run: |
+          $exe = "MicPilotSource\bin\Release\MicPilot.exe"
+          if (!(Test-Path $exe)) {
+            throw "Build output not found: $exe"
+          }
+
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item "MicPilotSource\bin\Release\*" "dist\" -Recurse -Force
+          Copy-Item "MicPilotSource\README.md" "dist\README.txt" -Force
+          Compress-Archive -Path "dist\*" -DestinationPath "MicPilot-Windows-x64.zip" -Force
+
+          if (!(Test-Path "MicPilot-Source.zip")) {
+            throw "Source archive was not created."
+          }
+
+      - name: Upload Windows build and source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MicPilot-Build-and-Source
+          path: |
+            MicPilot-Windows-x64.zip
+            MicPilot-Source.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish latest Windows build
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: continuous
+          target_commitish: main
+          name: MicPilot - Latest Windows Build
+          body: |
+            Automatically built from the latest commit on the main branch.
+
+            **Windows x64:** Download MicPilot-Windows-x64.zip, extract it, and run MicPilot.exe.
+            **Source:** Download MicPilot-Source.zip.
+          files: |
+            MicPilot-Windows-x64.zip
+            MicPilot-Source.zip
+          make_latest: true
+          overwrite_files: true
+
+      - name: Publish versioned release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            MicPilot-Windows-x64.zip
+            MicPilot-Source.zip
+          generate_release_notes: true
+          overwrite_files: true
