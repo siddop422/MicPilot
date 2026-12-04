@@ -1,4 +1,4 @@
-name: Build MicPilot for Windows
+name: Build SonicLift for Windows
 
 on:
   push:
@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   build:
-    name: Build Windows x64
+    name: Build SonicLift Windows x64
     runs-on: windows-latest
     steps:
-      - name: Check out repository
+      - name: Check out source
         uses: actions/checkout@v4
 
       - name: Set up MSBuild
@@ -24,115 +24,64 @@ jobs:
       - name: Set up NuGet
         uses: NuGet/setup-nuget@v2
 
-      - name: Reassemble and verify source archive
-        shell: pwsh
-        run: |
-          $parts = Get-ChildItem "source-archive" -Filter "part-*.txt" | Sort-Object Name
-          if ($parts.Count -ne 5) {
-            throw "Expected 5 source archive chunks, found $($parts.Count)."
-          }
-
-          $base64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ""
-          if ($base64.Length -ne 28084 -or ($base64.Length % 4) -ne 0) {
-            throw "Source archive chunk length is invalid: $($base64.Length)."
-          }
-
-          [IO.File]::WriteAllBytes("MicPilot-Source.zip", [Convert]::FromBase64String($base64))
-          Expand-Archive -LiteralPath "MicPilot-Source.zip" -DestinationPath "MicPilotSource" -Force
-
-          if (!(Test-Path "MicPilotSource\MicPilot.sln")) {
-            throw "MicPilot.sln was not found after extracting the source archive."
-          }
-
-      - name: Normalize solution and prepare source release
-        shell: pwsh
-        run: |
-          $solutionPath = "MicPilotSource\MicPilot.sln"
-          $solution = [IO.File]::ReadAllText($solutionPath)
-          $solution = $solution.Replace("Debug|Any CPU = Debug|AnyCPU", "Debug|Any CPU = Debug|Any CPU")
-          $solution = $solution.Replace("Release|Any CPU = Release|AnyCPU", "Release|Any CPU = Release|Any CPU")
-          [IO.File]::WriteAllText($solutionPath, $solution, [Text.UTF8Encoding]::new($false))
-
-          $projectPath = "MicPilotSource\MicPilot.csproj"
-          $project = [IO.File]::ReadAllText($projectPath)
-          $project = [regex]::Replace($project, '(?s)\s*<Reference Include="NAudio">\s*.*?</Reference>\s*', [Environment]::NewLine)
-          [IO.File]::WriteAllText($projectPath, $project, [Text.UTF8Encoding]::new($false))
-
-          $mainFormPath = "MicPilotSource\MainForm.cs"
-          $mainForm = [IO.File]::ReadAllText($mainFormPath)
-          $mainForm = $mainForm.Replace("private AudioFileReader _playerReader;", "private WaveFileReader _playerReader;")
-          $mainForm = $mainForm.Replace("new AudioFileReader(_testFilePath)", "new WaveFileReader(_testFilePath)")
-          if ($mainForm.Contains("AudioFileReader")) { throw "AudioFileReader reference remains in source." }
-          $mainForm = $mainForm.Replace("StopTestRecording();", "StopTestRecording(true);")
-          [IO.File]::WriteAllText($mainFormPath, $mainForm, [Text.UTF8Encoding]::new($false))
-
-          $packages = @'
-          <?xml version="1.0" encoding="utf-8"?>
-          <packages>
-            <package id="NAudio.Core" version="2.2.1" targetFramework="net48" />
-            <package id="NAudio.Wasapi" version="2.2.1" targetFramework="net48" />
-            <package id="NAudio.WinMM" version="2.2.1" targetFramework="net48" />
-          </packages>
-          '@
-          [IO.File]::WriteAllText("MicPilotSource\packages.config", $packages, [Text.UTF8Encoding]::new($false))
-
-          if (Test-Path "MicPilot-Source.zip") { Remove-Item "MicPilot-Source.zip" -Force }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          [IO.Compression.ZipFile]::CreateFromDirectory(
-            "MicPilotSource",
-            (Join-Path (Get-Location) "MicPilot-Source.zip"),
-            [IO.Compression.CompressionLevel]::Optimal,
-            $false
-          )
-
-      - name: Restore NuGet packages
-        run: nuget restore MicPilotSource/MicPilot.sln
+      - name: Restore packages
+        run: nuget restore SonicLift.sln
 
       - name: Build Release x64
-        run: msbuild MicPilotSource/MicPilot.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
+        run: msbuild SonicLift.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
 
-      - name: Verify and package Windows application
+      - name: Verify and package application
         shell: pwsh
         run: |
-          $exe = "MicPilotSource\bin\Release\MicPilot.exe"
+          $exe = "bin\Release\SonicLift.exe"
           if (!(Test-Path $exe)) {
-            throw "Build output not found: $exe"
+            throw "SonicLift.exe was not produced by the Release build."
           }
 
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          Copy-Item "MicPilotSource\bin\Release\*" "dist\" -Recurse -Force
-          Copy-Item "MicPilotSource\README.md" "dist\README.txt" -Force
-          Compress-Archive -Path "dist\*" -DestinationPath "MicPilot-Windows-x64.zip" -Force
+          Copy-Item "bin\Release\*" "dist\" -Recurse -Force
+          Copy-Item "README.md" "dist\README.txt" -Force
+          Compress-Archive -Path "dist\*" -DestinationPath "SonicLift-Windows-x64.zip" -Force
 
-          if (!(Test-Path "MicPilot-Source.zip")) {
-            throw "Source archive was not created."
-          }
+          if (Test-Path "SonicLift-Source.zip") { Remove-Item "SonicLift-Source.zip" -Force }
+          Compress-Archive -Path @(
+            "SonicLift.sln",
+            "SonicLift.csproj",
+            "Program.cs",
+            "MainForm.cs",
+            "EqualizerSampleProvider.cs",
+            "packages.config",
+            "app.config",
+            "app.manifest",
+            "Properties",
+            "README.md"
+          ) -DestinationPath "SonicLift-Source.zip" -Force
 
-      - name: Upload Windows build and source artifacts
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MicPilot-Build-and-Source
+          name: SonicLift-Windows-x64
           path: |
-            MicPilot-Windows-x64.zip
-            MicPilot-Source.zip
+            SonicLift-Windows-x64.zip
+            SonicLift-Source.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish latest Windows build
+      - name: Publish latest release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: continuous
           target_commitish: main
-          name: MicPilot - Latest Windows Build
+          name: SonicLift - Latest Windows Build
           body: |
-            Automatically built from the latest commit on the main branch.
+            Latest Windows x64 build of SonicLift.
 
-            **Windows x64:** Download MicPilot-Windows-x64.zip, extract it, and run MicPilot.exe.
-            **Source:** Download MicPilot-Source.zip.
+            Download **SonicLift-Windows-x64.zip**, extract it, and run **SonicLift.exe**.
+            The source archive is also attached.
           files: |
-            MicPilot-Windows-x64.zip
-            MicPilot-Source.zip
+            SonicLift-Windows-x64.zip
+            SonicLift-Source.zip
           make_latest: true
           overwrite_files: true
 
@@ -141,7 +90,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            MicPilot-Windows-x64.zip
-            MicPilot-Source.zip
+            SonicLift-Windows-x64.zip
+            SonicLift-Source.zip
           generate_release_notes: true
           overwrite_files: true
