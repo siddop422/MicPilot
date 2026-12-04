@@ -55,12 +55,19 @@ jobs:
 
           $projectPath = "MicPilotSource\MicPilot.csproj"
           $project = [IO.File]::ReadAllText($projectPath)
+          $project = [regex]::Replace($project, '(?s)\s*<Reference Include="NAudio">\s*.*?</Reference>\s*', [Environment]::NewLine)
           [IO.File]::WriteAllText($projectPath, $project, [Text.UTF8Encoding]::new($false))
+
+          $mainFormPath = "MicPilotSource\MainForm.cs"
+          $mainForm = [IO.File]::ReadAllText($mainFormPath)
+          $mainForm = $mainForm.Replace("private AudioFileReader _playerReader;", "private WaveFileReader _playerReader;")
+          $mainForm = $mainForm.Replace("new AudioFileReader(_testFilePath)", "new WaveFileReader(_testFilePath)")
+          if ($mainForm.Contains("AudioFileReader")) { throw "AudioFileReader reference remains in source." }
+          [IO.File]::WriteAllText($mainFormPath, $mainForm, [Text.UTF8Encoding]::new($false))
 
           $packages = @'
           <?xml version="1.0" encoding="utf-8"?>
           <packages>
-            <package id="NAudio" version="2.2.1" targetFramework="net48" />
             <package id="NAudio.Core" version="2.2.1" targetFramework="net48" />
             <package id="NAudio.Wasapi" version="2.2.1" targetFramework="net48" />
             <package id="NAudio.WinMM" version="2.2.1" targetFramework="net48" />
