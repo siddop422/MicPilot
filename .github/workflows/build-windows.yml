@@ -44,6 +44,24 @@ jobs:
             throw "MicPilot.sln was not found after extracting the source archive."
           }
 
+      - name: Normalize solution and prepare source release
+        shell: pwsh
+        run: |
+          $solutionPath = "MicPilotSource\MicPilot.sln"
+          $solution = [IO.File]::ReadAllText($solutionPath)
+          $solution = $solution.Replace("Debug|Any CPU = Debug|AnyCPU", "Debug|Any CPU = Debug|Any CPU")
+          $solution = $solution.Replace("Release|Any CPU = Release|AnyCPU", "Release|Any CPU = Release|Any CPU")
+          [IO.File]::WriteAllText($solutionPath, $solution, [Text.UTF8Encoding]::new($false))
+
+          if (Test-Path "MicPilot-Source.zip") { Remove-Item "MicPilot-Source.zip" -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory(
+            "MicPilotSource",
+            (Join-Path (Get-Location) "MicPilot-Source.zip"),
+            [IO.Compression.CompressionLevel]::Optimal,
+            $false
+          )
+
       - name: Restore NuGet packages
         run: nuget restore MicPilotSource/MicPilot.sln
 
