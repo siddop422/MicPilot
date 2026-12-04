@@ -1,5 +1,5 @@
 #define AppName "SonicLift"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 #define AppPublisher "SonicLift"
 #define AppExeName "SonicLift.exe"
 
@@ -25,7 +25,7 @@ LZMAUseSeparateProcess=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.1.1.0
 VersionInfoProductVersion={#AppVersion}
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} Windows installer
