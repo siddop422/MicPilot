@@ -36,3 +36,12 @@ Open [Releases](https://github.com/siddop422/MicPilot/releases) and download `So
 ## License
 
 MIT. NAudio is used for Windows audio device access and playback.
+
+
+## If SonicLift does not start
+
+1. Extract the entire `SonicLift-Windows-x64.zip` folder first. Do not run the EXE from inside the ZIP preview; the NAudio DLL files must stay beside `SonicLift.exe`.
+2. Double-click `SonicLift.exe`.
+3. If Windows shows a SonicLift startup error, read the diagnostic file at `%LOCALAPPDATA%\\SonicLift\\startup-error.txt`.
+
+SonicLift now handles unavailable Windows audio endpoints without closing during startup. You can still open the interface and refresh or select an output device when one becomes available.
