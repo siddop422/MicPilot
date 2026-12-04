@@ -55,6 +55,17 @@ jobs:
           Start-Sleep -Seconds 5
           $process.Refresh()
           if ($process.HasExited) {
+            $trace = Join-Path $env:LOCALAPPDATA "SonicLift\startup-trace.txt"
+            if (Test-Path $trace) {
+              Write-Host "SonicLift startup trace:"
+              Get-Content $trace
+            }
+            try {
+              Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction Stop |
+                Where-Object { $_.LevelDisplayName -eq 'Error' } |
+                Select-Object -First 5 TimeCreated,ProviderName,Id,Message |
+                Format-List
+            } catch {}
             throw "SonicLift exited during the startup smoke test (exit code $($process.ExitCode))."
           }
           Stop-Process -Id $process.Id -Force
@@ -72,8 +83,6 @@ jobs:
             "Program.cs",
             "MainForm.cs",
             "EqualizerSampleProvider.cs",
-            "packages.config",
-            "app.config",
             "app.manifest",
             "Properties",
             "README.md"
