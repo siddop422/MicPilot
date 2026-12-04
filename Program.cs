@@ -6,26 +6,60 @@ namespace SonicLift
 {
     internal static class Program
     {
+        private static readonly object LogLock = new object();
+
         [STAThread]
         private static void Main()
         {
+            Trace("Process started.");
             try
             {
                 Application.EnableVisualStyles();
+                Trace("Visual styles enabled.");
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-                Application.ThreadException += (sender, args) => ShowStartupError(args.Exception);
+                Application.ThreadException += (sender, args) =>
+                {
+                    Trace("WinForms exception: " + args.Exception);
+                    ShowStartupError(args.Exception);
+                };
                 AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
                 {
                     var error = args.ExceptionObject as Exception;
+                    Trace("Unhandled exception: " + (error == null ? "unknown" : error.ToString()));
                     WriteErrorLog(error ?? new Exception("An unknown application error occurred."));
                 };
 
-                Application.Run(new MainForm());
+                Trace("Creating main window.");
+                var mainForm = new MainForm();
+                Trace("Main window constructed. Starting message loop.");
+                Application.Run(mainForm);
+                Trace("Message loop ended normally.");
             }
             catch (Exception ex)
             {
+                Trace("Fatal managed startup exception: " + ex);
                 ShowStartupError(ex);
+            }
+        }
+
+        internal static void Trace(string message)
+        {
+            try
+            {
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SonicLift");
+                Directory.CreateDirectory(directory);
+                lock (LogLock)
+                {
+                    File.AppendAllText(Path.Combine(directory, "startup-trace.txt"),
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + message + Environment.NewLine);
+                }
+            }
+            catch
+            {
+                // Logging must never prevent the app from opening.
             }
         }
 
