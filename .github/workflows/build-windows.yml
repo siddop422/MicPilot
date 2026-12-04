@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and test SonicLift 1.1.0
+    name: Build and test compact SonicLift 1.1.1
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -34,11 +34,8 @@ jobs:
         run: >
           dotnet publish SonicLift.csproj
           --configuration Release
-          --runtime win-x64
-          --self-contained true
           --output publish
-          -p:PublishSingleFile=false
-          -p:PublishTrimmed=false
+          -p:PlatformTarget=x64
           -p:DebugType=None
           -p:DebugSymbols=false
 
@@ -49,8 +46,8 @@ jobs:
           if (!(Test-Path $exe)) {
             throw "SonicLift.exe was not produced."
           }
-          if (!(Test-Path "publish\coreclr.dll")) {
-            throw "Self-contained .NET runtime is missing."
+          if (!(Test-Path "publish\NAudio.Core.dll")) {
+            throw "The NAudio playback dependency is missing from the publish folder."
           }
 
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
@@ -185,7 +182,7 @@ jobs:
         with:
           tag_name: continuous
           target_commitish: main
-          name: SonicLift 1.1.0 - Latest Windows Release
+          name: SonicLift 1.1.1 - Latest Windows Release
           body: |
             # SonicLift 1.1.0
 
@@ -214,7 +211,7 @@ jobs:
         with:
           name: SonicLift 1.1.0 - Windows Installer
           body: |
-            SonicLift 1.1.0 Windows x64 release.
+            SonicLift 1.1.1 Windows x64 release.
 
             Recommended: SonicLift-Setup-x64.exe.
             Portable build: SonicLift-Portable-x64.zip.
