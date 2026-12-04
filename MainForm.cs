@@ -19,7 +19,7 @@ namespace SonicLift
         private static readonly Color Accent = Color.FromArgb(65, 166, 255);
         private static readonly Color Accent2 = Color.FromArgb(87, 220, 177);
 
-        private readonly MMDeviceEnumerator _enumerator = new MMDeviceEnumerator();
+        private MMDeviceEnumerator _enumerator;
         private readonly List<MMDevice> _devices = new List<MMDevice>();
         private readonly Timer _timer = new Timer();
         private readonly float[] _eqSettings = new float[5];
@@ -516,8 +516,21 @@ namespace SonicLift
                 _devices.Clear();
                 _deviceCombo.Items.Clear();
 
-                using (var defaults = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
-                    _initialDefaultDeviceId = defaults.ID;
+                // Create Core Audio lazily inside this protected block. Some PCs have
+                // the Windows Audio service stopped or no default endpoint configured.
+                if (_enumerator == null)
+                    _enumerator = new MMDeviceEnumerator();
+
+                _initialDefaultDeviceId = null;
+                try
+                {
+                    using (var defaults = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+                        _initialDefaultDeviceId = defaults.ID;
+                }
+                catch
+                {
+                    // Still list active endpoints; the user can choose one manually.
+                }
 
                 var endpoints = _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
                 foreach (MMDevice device in endpoints)
@@ -544,7 +557,8 @@ namespace SonicLift
             }
             catch (Exception ex)
             {
-                _deviceInfo.Text = "Could not list audio devices: " + ex.Message;
+                _deviceInfo.Text = "Audio devices unavailable: " + ex.Message;
+                SetStatus("SonicLift is open, but Windows audio devices could not be loaded.");
             }
             finally
             {
@@ -871,17 +885,20 @@ namespace SonicLift
 
             try
             {
-                using (var defaultDevice = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+                if (_enumerator != null)
                 {
-                    for (int i = 0; i < _deviceCombo.Items.Count; i++)
+                    using (var defaultDevice = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
                     {
-                        if (((DeviceItem)_deviceCombo.Items[i]).Id == defaultDevice.ID)
+                        for (int i = 0; i < _deviceCombo.Items.Count; i++)
                         {
-                            _deviceCombo.SelectedIndex = i;
-                            break;
+                            if (((DeviceItem)_deviceCombo.Items[i]).Id == defaultDevice.ID)
+                            {
+                                _deviceCombo.SelectedIndex = i;
+                                break;
+                            }
                         }
+                        _initialDefaultDeviceId = defaultDevice.ID;
                     }
-                    _initialDefaultDeviceId = defaultDevice.ID;
                 }
             }
             catch { }
@@ -960,7 +977,7 @@ namespace SonicLift
             {
                 try { device.Dispose(); } catch { }
             }
-            try { _enumerator.Dispose(); } catch { }
+            try { if (_enumerator != null) _enumerator.Dispose(); } catch { }
         }
 
         private sealed class DeviceItem
