@@ -14,7 +14,7 @@ namespace SonicLift
         private static readonly Color Back = Color.FromArgb(12, 16, 23);
         private static readonly Color Surface = Color.FromArgb(22, 29, 40);
         private static readonly Color Surface2 = Color.FromArgb(30, 39, 53);
-        private static readonly Color Text = Color.FromArgb(239, 244, 251);
+        private static readonly Color TextColor = Color.FromArgb(239, 244, 251);
         private static readonly Color Muted = Color.FromArgb(153, 168, 188);
         private static readonly Color Accent = Color.FromArgb(65, 166, 255);
         private static readonly Color Accent2 = Color.FromArgb(87, 220, 177);
@@ -94,7 +94,7 @@ namespace SonicLift
             {
                 Text = "SONICLIFT",
                 Font = new Font("Segoe UI Semibold", 21f, FontStyle.Bold),
-                ForeColor = Text,
+                ForeColor = TextColor,
                 AutoSize = true,
                 Location = new Point(2, 2)
             };
@@ -162,7 +162,7 @@ namespace SonicLift
             var heading = new Label
             {
                 Text = title,
-                ForeColor = Text,
+                ForeColor = TextColor,
                 Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold),
                 AutoSize = true,
                 Location = new Point(18, 14)
@@ -206,7 +206,7 @@ namespace SonicLift
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 10f),
                 BackColor = Surface2,
-                ForeColor = Text,
+                ForeColor = TextColor,
                 FlatStyle = FlatStyle.Flat,
                 Location = new Point(10, 34),
                 Size = new Size(470, 34),
@@ -215,7 +215,7 @@ namespace SonicLift
             _deviceCombo.SelectedIndexChanged += DeviceCombo_SelectedIndexChanged;
             body.Controls.Add(_deviceCombo);
 
-            var refresh = MakeButton("Refresh", Surface2, Text, 92, 34);
+            var refresh = MakeButton("Refresh", Surface2, TextColor, 92, 34);
             refresh.Location = new Point(492, 34);
             refresh.Click += (s, e) => LoadAudioDevices();
             body.Controls.Add(refresh);
@@ -297,7 +297,7 @@ namespace SonicLift
                 var name = new Label
                 {
                     Text = names[i],
-                    ForeColor = Text,
+                    ForeColor = TextColor,
                     Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
                     AutoSize = true,
                     Location = new Point(2, 2)
@@ -354,7 +354,7 @@ namespace SonicLift
             body.Controls.Add(MakeLabel("0 dB", 6, 151, Muted, false));
             body.Controls.Add(MakeLabel("−12 dB", 6, 170, Muted, false));
 
-            var resetEq = MakeButton("Flat EQ", Surface2, Text, 100, 34);
+            var resetEq = MakeButton("Flat EQ", Surface2, TextColor, 100, 34);
             resetEq.Location = new Point(116, 145);
             resetEq.Click += (s, e) => ApplyEqPreset(new[] { 0, 0, 0, 0, 0 });
             body.Controls.Add(resetEq);
@@ -379,7 +379,7 @@ namespace SonicLift
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                var button = MakeButton(names[i], i == 0 ? Accent : Surface2, Text, i == 1 ? 132 : 112, 36);
+                var button = MakeButton(names[i], i == 0 ? Accent : Surface2, TextColor, i == 1 ? 132 : 112, 36);
                 button.Location = new Point(x, 5);
                 button.Click += (s, e) => ApplyEqPreset(presets[index]);
                 body.Controls.Add(button);
@@ -400,7 +400,7 @@ namespace SonicLift
             open.Click += (s, e) => OpenAudioFile();
             body.Controls.Add(open);
 
-            _fileName = MakeLabel("No file loaded", 164, 13, Text, true);
+            _fileName = MakeLabel("No file loaded", 164, 13, TextColor, true);
             body.Controls.Add(_fileName);
 
             _playButton = MakeButton("Play", Accent2, Color.FromArgb(9, 22, 24), 92, 36);
@@ -408,7 +408,7 @@ namespace SonicLift
             _playButton.Click += (s, e) => TogglePlayback();
             body.Controls.Add(_playButton);
 
-            var stop = MakeButton("Stop", Surface2, Text, 88, 36);
+            var stop = MakeButton("Stop", Surface2, TextColor, 88, 36);
             stop.Location = new Point(108, 58);
             stop.Click += (s, e) => StopPlayback(true);
             body.Controls.Add(stop);
@@ -468,7 +468,7 @@ namespace SonicLift
 
             if (_boostSlider != null)
             {
-                Panel boostBody = _boostSlider.Parent;
+                Control boostBody = _boostSlider.Parent;
                 int half = Math.Max(320, (boostBody.ClientSize.Width - 26) / 2);
                 int leftSliderWidth = Math.Max(170, half - 105);
 
@@ -492,7 +492,7 @@ namespace SonicLift
 
             if (_seekSlider != null)
             {
-                Panel playerBody = _seekSlider.Parent;
+                Control playerBody = _seekSlider.Parent;
                 int bodyWidth = playerBody.ClientSize.Width;
                 _seekSlider.Location = new Point(222, 52);
                 _seekSlider.Width = Math.Max(170, bodyWidth - 390);
