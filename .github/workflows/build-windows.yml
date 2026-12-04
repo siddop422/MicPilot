@@ -53,6 +53,21 @@ jobs:
           $solution = $solution.Replace("Release|Any CPU = Release|AnyCPU", "Release|Any CPU = Release|Any CPU")
           [IO.File]::WriteAllText($solutionPath, $solution, [Text.UTF8Encoding]::new($false))
 
+          $projectPath = "MicPilotSource\MicPilot.csproj"
+          $project = [IO.File]::ReadAllText($projectPath)
+          $project = [regex]::Replace($project, '(?s)\s*<Reference Include="NAudio">\s*.*?</Reference>\s*', [Environment]::NewLine)
+          [IO.File]::WriteAllText($projectPath, $project, [Text.UTF8Encoding]::new($false))
+
+          $packages = @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <packages>
+            <package id="NAudio.Core" version="2.2.1" targetFramework="net48" />
+            <package id="NAudio.Wasapi" version="2.2.1" targetFramework="net48" />
+            <package id="NAudio.WinMM" version="2.2.1" targetFramework="net48" />
+          </packages>
+          '@
+          [IO.File]::WriteAllText("MicPilotSource\packages.config", $packages, [Text.UTF8Encoding]::new($false))
+
           if (Test-Path "MicPilot-Source.zip") { Remove-Item "MicPilot-Source.zip" -Force }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [IO.Compression.ZipFile]::CreateFromDirectory(
