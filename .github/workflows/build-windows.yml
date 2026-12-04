@@ -83,7 +83,6 @@ jobs:
             "Program.cs",
             "MainForm.cs",
             "EqualizerSampleProvider.cs",
-            "app.manifest",
             "Properties",
             "README.md"
           ) -DestinationPath "SonicLift-Source.zip" -Force
