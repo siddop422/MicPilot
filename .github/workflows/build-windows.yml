@@ -12,35 +12,57 @@ permissions:
 
 jobs:
   build:
-    name: Build SonicLift Windows x64
+    name: Build self-contained SonicLift Windows x64
     runs-on: windows-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Set up NuGet
-        uses: NuGet/setup-nuget@v2
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Restore packages
-        run: nuget restore SonicLift.sln
+        run: dotnet restore SonicLift.csproj
 
-      - name: Build Release x64
-        run: msbuild SonicLift.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
+      - name: Publish self-contained Windows x64 app
+        run: >
+          dotnet publish SonicLift.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          --output publish
+          -p:PublishSingleFile=false
+          -p:PublishTrimmed=false
+          -p:DebugType=None
+          -p:DebugSymbols=false
 
-      - name: Verify and package application
+      - name: Verify output and smoke-test startup
         shell: pwsh
         run: |
-          $exe = "bin\Release\SonicLift.exe"
+          $exe = Join-Path (Get-Location) "publish\SonicLift.exe"
           if (!(Test-Path $exe)) {
-            throw "SonicLift.exe was not produced by the Release build."
+            throw "SonicLift.exe was not produced."
           }
 
+          $runtime = Get-ChildItem "publish" -Filter "coreclr.dll" -Recurse
+          if (!$runtime) {
+            throw "The self-contained .NET runtime is missing from the publish folder."
+          }
+
+          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          Start-Sleep -Seconds 5
+          $process.Refresh()
+          if ($process.HasExited) {
+            throw "SonicLift exited during the startup smoke test (exit code $($process.ExitCode))."
+          }
+          Stop-Process -Id $process.Id -Force
+
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          Copy-Item "bin\Release\*" "dist\" -Recurse -Force
+          Copy-Item "publish\*" "dist\" -Recurse -Force
           Copy-Item "README.md" "dist\README.txt" -Force
+
           Compress-Archive -Path "dist\*" -DestinationPath "SonicLift-Windows-x64.zip" -Force
 
           if (Test-Path "SonicLift-Source.zip") { Remove-Item "SonicLift-Source.zip" -Force }
@@ -56,6 +78,10 @@ jobs:
             "Properties",
             "README.md"
           ) -DestinationPath "SonicLift-Source.zip" -Force
+
+          Write-Host "Published files:"
+          Get-ChildItem "dist" | Select-Object Name,Length | Format-Table -AutoSize
+          Write-Host "ZIP size: $((Get-Item SonicLift-Windows-x64.zip).Length) bytes"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -75,9 +101,10 @@ jobs:
           target_commitish: main
           name: SonicLift - Latest Windows Build
           body: |
-            Latest Windows x64 build of SonicLift.
+            Self-contained Windows x64 build of SonicLift.
 
-            Download **SonicLift-Windows-x64.zip**, extract it, and run **SonicLift.exe**.
+            IMPORTANT: Download **SonicLift-Windows-x64.zip** (not the legacy MicPilot file), extract the entire ZIP, and run **SonicLift.exe**.
+            The package includes its own .NET runtime; no separate .NET installation is required.
             The source archive is also attached.
           files: |
             SonicLift-Windows-x64.zip
