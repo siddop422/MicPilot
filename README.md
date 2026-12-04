@@ -1,17 +1,17 @@
-# SonicLift 1.1.0
+# SonicLift 1.1.1
 
 [![Windows installer](https://img.shields.io/badge/Windows-x64%20Installer-2f80ed)](https://github.com/siddop422/MicPilot/releases/tag/continuous)
-[![Self-contained](https://img.shields.io/badge/.NET-Self--contained-2ea44f)](https://github.com/siddop422/MicPilot/releases/tag/continuous)
+[![Compact install](https://img.shields.io/badge/installer-compact-2ea44f)](https://github.com/siddop422/MicPilot/releases/tag/continuous)
 
 **SonicLift** is a lightweight Windows volume control and five-band equalizer with a compact per-user installer. It replaces the old MicPilot microphone tester.
 
 ## Download
 
-**Recommended — Windows installer**
+**Recommended — compact Windows installer**
 
 [Download SonicLift-Setup-x64.exe](https://github.com/siddop422/MicPilot/releases/download/continuous/SonicLift-Setup-x64.exe)
 
-Run the installer, follow the prompts, and launch SonicLift from the Start Menu. It installs for the current Windows user, does not require administrator permission, and includes the .NET runtime. Uninstall it from Windows Settings → Apps.
+Run the installer, follow the prompts, and launch SonicLift from the Start Menu. It installs for the current Windows user, does not require administrator permission, and uses the .NET Framework included with Windows 11. Uninstall it from Windows Settings → Apps.
 
 **Portable version**
 
@@ -34,7 +34,7 @@ All three downloads are attached to the [latest release](https://github.com/sidd
 - **Audio player:** open supported audio files and control playback/seek while hearing the boost and EQ.
 - **Set to Default:** restores Flat EQ, 100% app gain, the original Windows output volume recorded at launch, and the current Windows default playback device.
 - **Installer:** Start Menu shortcut, optional desktop shortcut, per-user install, and standard uninstaller.
-- **Self-contained:** no separate .NET installation required.
+- **Small package:** uses the Windows .NET Framework instead of bundling a second desktop runtime.
 
 ## Important audio scope
 
@@ -42,11 +42,11 @@ Windows endpoint volume is system-wide. The extra gain and EQ process audio play
 
 ## Build from source
 
-Requirements: Windows 10/11 x64 and the .NET 10 SDK.
+Requirements: Windows 10/11 x64 with .NET Framework 4.8 or later, and the .NET SDK.
 
 ```powershell
 dotnet restore SonicLift.csproj
-dotnet publish SonicLift.csproj -c Release -r win-x64 --self-contained true -o publish
+dotnet publish SonicLift.csproj -c Release -o publish
 ```
 
 Compile the installer with Inno Setup 6:
