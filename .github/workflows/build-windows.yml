@@ -1,4 +1,4 @@
-name: Build SonicLift for Windows
+name: Build SonicLift Windows Installer and Portable
 
 on:
   push:
@@ -7,12 +7,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: soniclift-windows-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build self-contained SonicLift Windows x64
+    name: Build and test SonicLift 1.1.0
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -38,45 +42,99 @@ jobs:
           -p:DebugType=None
           -p:DebugSymbols=false
 
-      - name: Verify output and smoke-test startup
+      - name: Smoke-test portable app
         shell: pwsh
         run: |
           $exe = Join-Path (Get-Location) "publish\SonicLift.exe"
           if (!(Test-Path $exe)) {
             throw "SonicLift.exe was not produced."
           }
-
-          $runtime = Get-ChildItem "publish" -Filter "coreclr.dll" -Recurse
-          if (!$runtime) {
-            throw "The self-contained .NET runtime is missing from the publish folder."
+          if (!(Test-Path "publish\coreclr.dll")) {
+            throw "Self-contained .NET runtime is missing."
           }
 
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
           Start-Sleep -Seconds 5
           $process.Refresh()
           if ($process.HasExited) {
-            $trace = Join-Path $env:LOCALAPPDATA "SonicLift\startup-trace.txt"
-            if (Test-Path $trace) {
-              Write-Host "SonicLift startup trace:"
-              Get-Content $trace
-            }
             try {
               Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction Stop |
                 Where-Object { $_.LevelDisplayName -eq 'Error' } |
                 Select-Object -First 5 TimeCreated,ProviderName,Id,Message |
                 Format-List
             } catch {}
-            throw "SonicLift exited during the startup smoke test (exit code $($process.ExitCode))."
+            throw "Portable SonicLift failed to stay open. Exit code: $($process.ExitCode)"
           }
           Stop-Process -Id $process.Id -Force
 
+      - name: Prepare portable ZIP
+        shell: pwsh
+        run: |
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          Copy-Item "publish\*" "dist\" -Recurse -Force
-          Copy-Item "README.md" "dist\README.txt" -Force
+          Copy-Item "README.md" "publish\README.txt" -Force
+          Compress-Archive -Path "publish\*" -DestinationPath "dist\SonicLift-Portable-x64.zip" -CompressionLevel Optimal -Force
 
-          Compress-Archive -Path "dist\*" -DestinationPath "SonicLift-Windows-x64.zip" -Force
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*" -Filter "ISCC.exe" -Recurse |
+            Select-Object -First 1
+          if (!$compiler) {
+            throw "Inno Setup compiler was not found after installation."
+          }
+          "INNO_COMPILER=$($compiler.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-          if (Test-Path "SonicLift-Source.zip") { Remove-Item "SonicLift-Source.zip" -Force }
+      - name: Build and smoke-test installer
+        shell: pwsh
+        run: |
+          & "$env:INNO_COMPILER" /Qp "installer\SonicLift.iss"
+          $installer = Join-Path (Get-Location) "dist\SonicLift-Setup-x64.exe"
+          if (!(Test-Path $installer)) {
+            throw "SonicLift installer was not produced."
+          }
+
+          $testInstallDir = Join-Path $env:TEMP "SonicLift-Installer-SmokeTest"
+          if (Test-Path $testInstallDir) {
+            Remove-Item $testInstallDir -Recurse -Force
+          }
+
+          $install = Start-Process -FilePath $installer -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$testInstallDir"
+          ) -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "Silent installer failed with exit code $($install.ExitCode)."
+          }
+
+          $installedExe = Join-Path $testInstallDir "SonicLift.exe"
+          if (!(Test-Path $installedExe)) {
+            throw "The installer did not place SonicLift.exe in the installation folder."
+          }
+
+          $app = Start-Process -FilePath $installedExe -WorkingDirectory $testInstallDir -PassThru
+          Start-Sleep -Seconds 5
+          $app.Refresh()
+          if ($app.HasExited) {
+            throw "The installed SonicLift app exited during startup (code $($app.ExitCode))."
+          }
+          Stop-Process -Id $app.Id -Force
+
+          $uninstaller = Join-Path $testInstallDir "unins000.exe"
+          if (Test-Path $uninstaller) {
+            $remove = Start-Process -FilePath $uninstaller -ArgumentList @(
+              "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            ) -Wait -PassThru
+            if ($remove.ExitCode -ne 0) {
+              throw "Installer smoke-test uninstall failed with exit code $($remove.ExitCode)."
+            }
+          }
+
+          Write-Host "Installer size: $((Get-Item $installer).Length) bytes"
+          Write-Host "Portable ZIP size: $((Get-Item 'dist\SonicLift-Portable-x64.zip').Length) bytes"
+
+      - name: Create source archive
+        shell: pwsh
+        run: |
           Compress-Archive -Path @(
             "SonicLift.sln",
             "SonicLift.csproj",
@@ -84,20 +142,18 @@ jobs:
             "MainForm.cs",
             "EqualizerSampleProvider.cs",
             "Properties",
+            "installer\SonicLift.iss",
             "README.md"
-          ) -DestinationPath "SonicLift-Source.zip" -Force
+          ) -DestinationPath "dist\SonicLift-Source.zip" -CompressionLevel Optimal -Force
 
-          Write-Host "Published files:"
-          Get-ChildItem "dist" | Select-Object Name,Length | Format-Table -AutoSize
-          Write-Host "ZIP size: $((Get-Item SonicLift-Windows-x64.zip).Length) bytes"
-
-      - name: Upload build artifacts
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SonicLift-Windows-x64
+          name: SonicLift-1.1.0-Windows-x64
           path: |
-            SonicLift-Windows-x64.zip
-            SonicLift-Source.zip
+            dist/SonicLift-Setup-x64.exe
+            dist/SonicLift-Portable-x64.zip
+            dist/SonicLift-Source.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -107,16 +163,26 @@ jobs:
         with:
           tag_name: continuous
           target_commitish: main
-          name: SonicLift - Latest Windows Build
+          name: SonicLift 1.1.0 - Latest Windows Release
           body: |
-            Self-contained Windows x64 build of SonicLift.
+            # SonicLift 1.1.0
 
-            IMPORTANT: Download **SonicLift-Windows-x64.zip** (not the legacy MicPilot file), extract the entire ZIP, and run **SonicLift.exe**.
-            The package includes its own .NET runtime; no separate .NET installation is required.
-            The source archive is also attached.
+            Windows x64 volume control and five-band equalizer.
+
+            ## Recommended download
+            **SonicLift-Setup-x64.exe** — compact Windows installer. Run it, follow the prompts, and launch SonicLift from the Start Menu. No separate .NET installation is required.
+
+            ## Portable option
+            **SonicLift-Portable-x64.zip** — extract the complete folder and run SonicLift.exe.
+
+            ## Source
+            **SonicLift-Source.zip** — project source and installer script.
+
+            The installer is per-user by default and does not require administrator permissions. It creates a Start Menu shortcut and supports normal uninstall from Windows Settings.
           files: |
-            SonicLift-Windows-x64.zip
-            SonicLift-Source.zip
+            dist/SonicLift-Setup-x64.exe
+            dist/SonicLift-Portable-x64.zip
+            dist/SonicLift-Source.zip
           make_latest: true
           overwrite_files: true
 
@@ -124,8 +190,16 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: SonicLift 1.1.0 - Windows Installer
+          body: |
+            SonicLift 1.1.0 Windows x64 release.
+
+            Recommended: SonicLift-Setup-x64.exe.
+            Portable build: SonicLift-Portable-x64.zip.
+            Source: SonicLift-Source.zip.
           files: |
-            SonicLift-Windows-x64.zip
-            SonicLift-Source.zip
-          generate_release_notes: true
+            dist/SonicLift-Setup-x64.exe
+            dist/SonicLift-Portable-x64.zip
+            dist/SonicLift-Source.zip
+          make_latest: true
           overwrite_files: true
